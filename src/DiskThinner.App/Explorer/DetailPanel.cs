@@ -48,6 +48,9 @@ internal sealed class DetailPanel : Panel
 
     public event EventHandler<int>? OpenLocationRequested;
     internal event EventHandler<PlanRequest>? AddToPlanRequested;
+
+    /// <summary>"生成 AI 分析提示词"（阶段 3，只在带 AI 模块时出现）：一处或多处，按大小排好。</summary>
+    internal event EventHandler<IReadOnlyList<int>>? AiPromptRequested;
     public event EventHandler<int>? CopyPathRequested;
     public event EventHandler<int>? ShowInMapRequested;
     public event EventHandler<int>? SelectRequested;
@@ -296,10 +299,15 @@ internal sealed class DetailPanel : Panel
             _content.Controls.Add(link);
         }
 
+        // 规则不认识的目录（FR-1）：带 AI 模块时可以生成 AI 分析提示词；受硬保护的目录不给
+        var aiTarget = OptionalAi.Current is not null && isDir && c is not null && rule is null && node.AllocSize > 0 && c.Unexplained(n) >= node.AllocSize
+                       && protection is not { Level: ProtectionLevel.Hard };
         if (c is not null && rule is null && node.AllocSize > 0 && c.Unexplained(n) >= node.AllocSize)
         {
             var hint = resolved is null
-                ? L.T("没有规则认识这里。打开所在位置看看内容。")
+                ? aiTarget
+                    ? L.T("没有规则认识这里。可以生成一段提示词，复制到任意 AI 对话里问一问；也可以打开所在位置看看内容。")
+                    : L.T("没有规则认识这里。打开所在位置看看内容。")
                 : L.T("知道归谁，但没有规则说明这里存的是什么、能不能删。可以在对应软件的设置里找清理选项，或者打开所在位置看看。");
             _content.Controls.Add(Wrap(Ui.Label(hint, Theme.Small, Theme.Muted), new Padding(0, 10, 0, 0)));
         }
@@ -370,6 +378,13 @@ internal sealed class DetailPanel : Panel
         foreach (var guide in rule?.Actions.OfType<GuideAction>() ?? [])
         {
             _content.Controls.Add(GuideItem(guide, width));
+        }
+
+        if (aiTarget)
+        {
+            var ai = Ui.Button(L.T("生成 AI 分析提示词"), accessibleDescription: L.T("生成一段提示词，复制到任意 AI 对话里。DiskThinner 不会联网发送"));
+            ai.Click += (_, _) => AiPromptRequested?.Invoke(this, [n]);
+            _content.Controls.Add(Stretch(ai, width));
         }
 
         var open = Ui.Button(isDir ? L.T("打开所在位置，自己清理") : L.T("在资源管理器中显示，自己清理"),
@@ -526,6 +541,18 @@ internal sealed class DetailPanel : Panel
             _content.Controls.Add(Callout(group.Kind is null && group.Owner is null && group.Name == L.T("未识别")
                 ? L.T("没有规则认识这些位置。打开所在位置看看内容。")
                 : L.T("没有规则认识、也推断不出归属的位置。打开所在位置看看内容。"), width, false));
+
+            // 批量提示词（FR-2）：组里按大小排前 10 的位置，不含"其余部分"
+            var top = group.Locations.Where(l => !l.IsRemainder && !l.IsParentRemainder).OrderByDescending(l => l.Bytes)
+                .Take(OptionalAi.BatchCount).Select(l => l.Node).ToList();
+            if (OptionalAi.Current is not null && top.Count > 0)
+            {
+                var ai = Ui.Button(top.Count == 1 ? L.T("生成 AI 分析提示词") : L.F("为最大的 {0} 处生成提示词", top.Count),
+                    accessibleDescription: L.T("生成一段提示词，复制到任意 AI 对话里。DiskThinner 不会联网发送"));
+                ai.Click += (_, _) => AiPromptRequested?.Invoke(this, top);
+                ai.Margin = new Padding(0, 8, 0, 0);
+                _content.Controls.Add(Stretch(ai, width));
+            }
         }
 
         _content.Controls.Add(SectionTitle(L.T("最大的几个位置")));

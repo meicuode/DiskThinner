@@ -94,6 +94,9 @@ internal sealed record AppOptions
 
     public bool ShowAgentDialog { get; init; }
 
+    /// <summary>截图后为选中的目录（--select）打开"AI 分析提示词"对话框，截图并把提示词存到旁边的 -prompt.txt（阶段 3，验证用）。</summary>
+    public bool ShowPrompt { get; init; }
+
     /// <summary>参数里被忽略的值（超出范围、不认识），启动后记日志。</summary>
     public IReadOnlyList<string> Ignored { get; init; } = [];
 
@@ -153,6 +156,7 @@ internal sealed record AppOptions
             AgentPipe = SafeName(Value("--agent-pipe")),
             AgentService = SafeName(Value("--agent-service")),
             ShowAgentDialog = Flag("--show-agent-dialog"),
+            ShowPrompt = Flag("--show-prompt"),
             Ignored = ignored,
             Drive = NormalizeDrive(Value("--scan")) ?? ExistingFolder(Value("--scan")),
             ForceWalk = Flag("--walk"),

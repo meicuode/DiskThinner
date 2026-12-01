@@ -138,6 +138,7 @@ internal sealed class ExplorerPage : UserControl
         _detail.ShowInMapRequested += (_, n) => _map.SetMapRoot(n);
         _detail.SelectRequested += (_, n) => SelectFrom(n, null);
         _detail.AddToPlanRequested += (_, r) => AddToPlanRequested?.Invoke(this, r);
+        _detail.AiPromptRequested += (_, nodes) => AiPromptRequested?.Invoke(this, nodes);
         _overlay.CancelRequested += (_, _) => CancelRequested?.Invoke(this, EventArgs.Empty);
 
         var menu = new ContextMenuStrip();
@@ -233,6 +234,10 @@ internal sealed class ExplorerPage : UserControl
 
     /// <summary>详情面板里的"加入清理计划""运行 X"。</summary>
     internal event EventHandler<DetailPanel.PlanRequest>? AddToPlanRequested;
+
+    /// <summary>详情里的"生成 AI 分析提示词"（阶段 3）：一处或多处（按大小排好）。</summary>
+    internal event EventHandler<IReadOnlyList<int>>? AiPromptRequested;
+
     public event EventHandler? CancelRequested;
 
     public int SelectedNode => _selected;

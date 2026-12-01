@@ -154,6 +154,8 @@ internal sealed class MainForm : Form
         _explorer.RestartRequested += (_, _) => RestartElevated();
         _explorer.CancelRequested += (_, _) => _scanCts?.Cancel();
         _explorer.AddToPlanRequested += (_, r) => AddToPlan(r.Node, r.CommandId);
+        _explorer.AiPromptRequested += (_, nodes) => ShowAiPrompt(nodes);
+        _overview.AiPromptRequested += (_, nodes) => ShowAiPrompt(nodes);
         _cleanupPage.NavigateRequested += (_, node) =>
         {
             _nav.Select("explorer");
@@ -649,6 +651,24 @@ internal sealed class MainForm : Form
         return _audit;
     }
 
+    /// <summary>
+    /// "生成 AI 分析提示词"（阶段 3，docs/phase3-design.md 5.2 节）：用空间浏览当前显示的扫描结果。对话框是模态的，打开期间不会换扫描树。
+    /// 没有 AI 模块时不会有入口调到这里。
+    /// </summary>
+    private void ShowAiPrompt(IReadOnlyList<int> nodes)
+    {
+        if (OptionalAi.Current is not { } ai || _explorer.Result is not { } r || _explorer.Classification is not { } c || nodes.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = ai.CreatePromptDialog(new AiPromptRequest(r.Tree, nodes, c, _explorer.Owners, _monthWrites));
+        using (dialog.Form)
+        {
+            dialog.Form.ShowDialog(this);
+        }
+    }
+
     /// <summary>空间浏览详情里的"加入清理计划""运行 X"：在计划里选中这一项（必要时换成指定的命令），切到清理计划页。</summary>
     private void AddToPlan(int node, string? commandId)
     {
@@ -1041,6 +1061,23 @@ internal sealed class MainForm : Form
                     agentShot.Save(Path.ChangeExtension(shot, null) + "-agent.png");
                     agentDialog.Close();
                 }
+
+                if (_options.ShowPrompt && OptionalAi.Current is { } ai && _explorer.Result is { } pr && _explorer.Classification is { } pc && _explorer.Detail.ShownNode >= 0)
+                {
+                    // "AI 分析提示词"（阶段 3）：等生成完再截图，提示词另存一份文本，人工检查有没有个人信息
+                    var prompt = ai.CreatePromptDialog(new AiPromptRequest(pr.Tree, [_explorer.Detail.ShownNode], pc, _explorer.Owners, _monthWrites));
+                    using (prompt.Form)
+                    {
+                        prompt.Form.Show(this);
+                        await Task.WhenAny(prompt.Ready, Task.Delay(TimeSpan.FromSeconds(20)));
+                        await Task.Delay(500);
+                        prompt.Form.Refresh();
+                        using var promptShot = CaptureForm(prompt.Form, prompt.Form.ClientRectangle);
+                        promptShot.Save(Path.ChangeExtension(shot, null) + "-prompt.png");
+                        File.WriteAllText(Path.ChangeExtension(shot, null) + "-prompt.txt", prompt.Text(), new System.Text.UTF8Encoding(false));
+                        prompt.Form.Close();
+                    }
+                }
             }
 
             TopMost = false;
@@ -1070,6 +1107,7 @@ internal sealed class MainForm : Form
                 $"treemap_render_ms={_explorer.Map.LastRenderTime.TotalMilliseconds:F0}",
                 $"treemap_blocks={_explorer.Map.BlockCount}",
                 $"rules={_engine?.Rules.Locations.Count}",
+                $"ai_module={OptionalAi.Current is not null}",
                 $"rules_apps={_engine?.Rules.Apps.Count}",
                 $"rules_error={_rulesError}",
                 $"no_rules={_options.NoRules}",

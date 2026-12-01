@@ -72,7 +72,7 @@ public class EvidenceTests
         new InstalledApp { Name = "Unrelated Editor", Source = AppSource.Registry, InstallLocation = @"C:\Program Files\Editor" },
     ], TimeSpan.Zero, []);
 
-    private static (EvidenceSources Sources, int Node) Setup(Func<EvidenceSources, EvidenceSources>? change = null)
+    internal static (EvidenceSources Sources, int Node) Setup(Func<EvidenceSources, EvidenceSources>? change = null)
     {
         var tree = Build(Files);
         var engine = new RuleEngine(new RuleSet([], [CacheRule]), PathContext.Default,
@@ -215,6 +215,19 @@ public class EvidenceTests
         var card = EvidenceCollector.Collect(s, n);
         Assert.True(card.Truncated);
         Assert.NotNull(card.Note);
+    }
+
+    /// <summary>第 6 节：超出时间预算时跳过签名和占用，标上 partial，其余照常。</summary>
+    [Fact]
+    public void OverBudgetSkipsSlowSteps()
+    {
+        var (s, n) = Setup(x => x with { Budget = TimeSpan.Zero });
+        var card = EvidenceCollector.Collect(s, n);
+        Assert.True(card.Partial);
+        Assert.Empty(card.Executables);
+        Assert.Empty(card.OpenBy);
+        Assert.Equal(1165, card.SizeBytes);
+        Assert.NotEmpty(card.Children);
     }
 
     [Fact]

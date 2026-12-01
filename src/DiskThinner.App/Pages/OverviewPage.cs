@@ -71,6 +71,13 @@ internal sealed class OverviewPage : UserControl
         _trend.SetData([], L.T("快照少于两个，还画不出趋势"));
         _fastest.SetPlaceholder(L.T("需要相隔半天以上的两次快照"));
         _fastest.HintLinkClicked += (_, _) => StartMonitorRequested?.Invoke(this, EventArgs.Empty);
+        _unknown.ActionClicked += (_, _) =>
+        {
+            if (_aiNodes.Count > 0)
+            {
+                AiPromptRequested?.Invoke(this, _aiNodes);
+            }
+        };
         _suggest.Activated += (_, node) => NavigateRequested?.Invoke(this, node);
         _largest.Activated += (_, node) => NavigateRequested?.Invoke(this, node);
         _fastest.Activated += (_, node) =>
@@ -245,6 +252,14 @@ internal sealed class OverviewPage : UserControl
     /// <summary>用户要在空间浏览里查看某个节点。</summary>
     public event EventHandler<int>? NavigateRequested;
 
+    /// <summary>"未识别"卡片的"为最大的 10 处生成提示词"（阶段 3，只在带 AI 模块时出现）。</summary>
+    internal event EventHandler<IReadOnlyList<int>>? AiPromptRequested;
+
+    private List<int> _aiNodes = [];
+
+    /// <summary>"未识别"卡片（测试用）。</summary>
+    internal StatCard UnknownCard => _unknown;
+
     /// <summary>焦点移到下面的列表时不要自动滚动页面。</summary>
     protected override Point ScrollToControl(Control activeControl) => DisplayRectangle.Location;
 
@@ -289,6 +304,7 @@ internal sealed class OverviewPage : UserControl
         {
             _cleanable.Set("—", L.T("规则没有加载"), null);
             _unknown.Set("—", "", null);
+            _unknown.SetAction(null);
             _suggest.SetItems([]);
             _largest.SetItems([]);
             return;
@@ -299,6 +315,12 @@ internal sealed class OverviewPage : UserControl
 
         var hotspots = c.UnexplainedHotspots(100L << 20);
         _unknown.Set(ByteSize.Format(c.Unexplained(tree.Root)), L.F("其中 {0} 处超过 100 MB", hotspots.Count), null);
+
+        // 批量提示词（阶段 3，FR-2）：最大的 10 处，不含"其余部分"；没有 AI 模块时不显示
+        _aiNodes = hotspots.Where(h => !h.IsRemainder).OrderByDescending(h => h.Bytes).Take(OptionalAi.BatchCount).Select(h => h.Node).ToList();
+        _unknown.SetAction(OptionalAi.Current is not null && _aiNodes.Count > 0
+            ? _aiNodes.Count == 1 ? L.T("生成 AI 分析提示词") : L.F("为最大的 {0} 处生成提示词", _aiNodes.Count)
+            : null);
 
         _suggest.SetItems(BuildSuggestions(tree, c, hotspots, _owners!));
         _largest.SetItems(BuildLargest(tree, c, _owners!));
@@ -392,15 +414,18 @@ internal sealed class OverviewPage : UserControl
         private readonly Label _title;
         private readonly Label _value = new() { AutoSize = true, Font = new Font(Theme.UiFontName, 16F, FontStyle.Bold), ForeColor = Theme.Text, UseMnemonic = false };
         private readonly Label _foot = new() { AutoSize = true, Font = Theme.Small, ForeColor = Theme.Muted, UseMnemonic = false };
+        private readonly LinkLabel _action;
         private double? _meter;
 
         public StatCard(string title)
         {
             // 先建子控件再设 Padding：设置 Padding 会立即触发 OnLayout
             _title = new Label { Text = title, AutoSize = true, Font = Theme.Small, ForeColor = Theme.Muted, UseMnemonic = false };
+            _action = new LinkLabel { AutoSize = true, Font = Theme.Small, LinkColor = Theme.Accent, ActiveLinkColor = Theme.AccentHover, UseMnemonic = false, Visible = false, TabStop = true };
+            _action.LinkClicked += (_, _) => ActionClicked?.Invoke(this, EventArgs.Empty);
             BackColor = Theme.Card;
             Padding = new Padding(16, 12, 16, 12);
-            Controls.AddRange([_title, _value, _foot]);
+            Controls.AddRange([_title, _value, _foot, _action]);
             SetStyle(ControlStyles.ResizeRedraw, true);
             AccessibleName = title;
         }
@@ -419,6 +444,21 @@ internal sealed class OverviewPage : UserControl
         public string ValueText => _value.Text;
 
         public string FootText => _foot.Text;
+
+        /// <summary>卡片底部的链接（为 null 时不显示）。</summary>
+        public string? ActionText => _action.Visible ? _action.Text : null;
+
+        public event EventHandler? ActionClicked;
+
+        public void SetAction(string? text)
+        {
+            _action.Visible = text is not null;
+            _action.Text = text ?? "";
+            PerformLayout();
+        }
+
+        /// <summary>点一下链接（测试用）。</summary>
+        internal void ClickAction() => ActionClicked?.Invoke(this, EventArgs.Empty);
 
         public void Set(string value, string foot, double? meter)
         {
@@ -442,6 +482,7 @@ internal sealed class OverviewPage : UserControl
             _value.Location = new Point(Padding.Left - 2, _title.Bottom + 2);
             _foot.MaximumSize = new Size(Math.Max(60, Width - Padding.Horizontal), 0);
             _foot.Location = new Point(Padding.Left, _value.Bottom + (_meter is null ? 4 : 18));
+            _action.Location = new Point(Padding.Left, _foot.Bottom + 4);
         }
 
         protected override void OnPaint(PaintEventArgs e)

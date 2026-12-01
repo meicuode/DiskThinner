@@ -11,6 +11,11 @@
     <ProjectReference Include="..\DiskThinner.Inventory\DiskThinner.Inventory.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 提示词模板（docs/phase3-design.md 5.5 节），按语言一个文件 -->
+    <!-- WithCulture=false：文件名里的 .zh-Hans 不是让 MSBuild 放进附属程序集，模板都嵌在主程序集里，按名字选语言 -->
+    <EmbeddedResource Include="Prompts\*.txt" LogicalName="DiskThinner.AI.Prompts.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="DiskThinner.AI.Tests" />
     <InternalsVisibleTo Include="DiskThinner.App.Tests" />
   </ItemGroup>

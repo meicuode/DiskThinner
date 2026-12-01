@@ -50,6 +50,11 @@ public sealed record EvidenceSources
     /// <summary>子树最多统计多少个节点（5.3 节）。</summary>
     public int MaxNodes { get; init; } = 2_000_000;
 
+    /// <summary>
+    /// 收集的时间预算（第 6 节：单个 5 秒、批量 15 秒）。超出后跳过签名检查和占用查询，证据卡标上 partial。为 null 时不限。
+    /// </summary>
+    public TimeSpan? Budget { get; init; }
+
     private static DateTime? DefaultCreated(string path)
     {
         try
@@ -110,7 +115,7 @@ public static class EvidenceCollector
     public static EvidenceCard Collect(EvidenceSources s, int node, EvidenceLimits? limits = null, CancellationToken cancellationToken = default)
     {
         limits ??= EvidenceLimits.Single;
-        var card = CollectItem(s, node, limits, cancellationToken);
+        var card = CollectItem(s, node, limits, new Clock(s.Budget), cancellationToken);
         return card with { Format = AiModule.EvidenceFormat, Os = s.Os, DevTools = DevTools(s, limits.DevTools) };
     }
 
@@ -119,10 +124,11 @@ public static class EvidenceCollector
     {
         limits ??= EvidenceLimits.Batch;
         var items = new List<EvidenceCard>(nodes.Count);
+        var clock = new Clock(s.Budget);
         foreach (var n in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            items.Add(CollectItem(s, n, limits, cancellationToken));
+            items.Add(CollectItem(s, n, limits, clock, cancellationToken));
         }
 
         return new BatchEvidence { Format = AiModule.EvidenceFormat, Os = s.Os, DevTools = DevTools(s, limits.DevTools), Items = items };
@@ -141,8 +147,17 @@ public static class EvidenceCollector
             .ToList();
     }
 
-    private static EvidenceCard CollectItem(EvidenceSources s, int n, EvidenceLimits limits, CancellationToken ct)
+    /// <summary>时间预算：超出后跳过慢的步骤（签名、占用）。</summary>
+    private sealed class Clock(TimeSpan? budget)
     {
+        private readonly System.Diagnostics.Stopwatch _watch = System.Diagnostics.Stopwatch.StartNew();
+
+        public bool Over => budget is { } b && _watch.Elapsed >= b;
+    }
+
+    private static EvidenceCard CollectItem(EvidenceSources s, int n, EvidenceLimits limits, Clock clock, CancellationToken ct)
+    {
+        var partial = false;
         var tree = s.Tree;
         var r = s.Redactor;
         ref var node = ref tree[n];
@@ -164,6 +179,12 @@ public static class EvidenceCollector
         foreach (var exe in walk.Executables)
         {
             ct.ThrowIfCancellationRequested();
+            if (clock.Over)
+            {
+                partial = true;
+                break;
+            }
+
             var path = tree.GetPath(exe);
             var id = s.ReadIdentity(path);
             var sig = s.ReadSignature(path);
@@ -185,7 +206,14 @@ public static class EvidenceCollector
         if (s.OpenBy is { } query && walk.LargestFiles.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
-            openBy = query(walk.LargestFiles.Select(tree.GetPath).ToList());
+            if (clock.Over)
+            {
+                partial = true;
+            }
+            else
+            {
+                openBy = query(walk.LargestFiles.Select(tree.GetPath).ToList());
+            }
         }
 
         return new EvidenceCard
@@ -212,6 +240,7 @@ public static class EvidenceCollector
             OpenBy = (openBy ?? []).Distinct(StringComparer.OrdinalIgnoreCase).Take(limits.OpenBy).Select(r.Text).ToList(),
             OpenByUnavailable = openBy is null ? true : null,
             Truncated = walk.Truncated ? true : null,
+            Partial = partial ? true : null,
         };
     }
 
