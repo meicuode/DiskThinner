@@ -52,7 +52,12 @@ switch ($Action) {
         $noai = Join-Path $root 'artifacts\noai'
         $props = @('-p:DiskThinnerAi=false', '--artifacts-path', $noai, '-nologo', '-nodeReuse:false')
         $tests = 'tests\DiskThinner.App.Tests\DiskThinner.App.Tests.csproj'
-        Invoke-Logged 'noai-build' (@('build', $tests, '-c', 'Release', '-v', 'q') + $props)
+        # dtrule（规则编译工具）不跟着用 artifacts 输出（App.csproj 里 UndefineProperties），但还原时会跟着走，
+        # 全新的机器上它自己的 obj\project.assets.json 就不存在。先按平常的方式构建一次。
+        Invoke-Logged 'noai-dtrule' @('build', 'tools\dtrule\dtrule.csproj', '-c', 'Release', '-v', 'q', '-nologo', '-nodeReuse:false')
+        if ($script:LastCode -eq 0) {
+            Invoke-Logged 'noai-build' (@('build', $tests, '-c', 'Release', '-v', 'q') + $props)
+        }
         if ($script:LastCode -eq 0) {
             $leak = Get-ChildItem $noai -Recurse -Filter 'DiskThinner.AI.dll' -ErrorAction SilentlyContinue
             if ($leak) { Write-Host "FAIL 不带 AI 的输出里有 DiskThinner.AI.dll：$($leak[0].FullName)"; $script:LastCode = 1 }
