@@ -98,22 +98,58 @@ internal sealed class DetailPanel : Panel
     protected override void OnResize(EventArgs eventargs)
     {
         base.OnResize(eventargs);
-        if (_content.Controls.Count > 0 && Math.Abs(_content.Controls[0].Width - ContentWidth) > 8)
+        if (NeedsRewrap)
         {
-            Rebuild();
+            ScheduleRebuild();
         }
+    }
+
+    private bool NeedsRewrap => _content.Controls.Count > 0 && Math.Abs(_content.Controls[0].Width - ContentWidth) > 8;
+
+    private bool _rebuildPending;
+
+    /// <summary>
+    /// 宽度变了要按新宽度重新排版。不能在 Resize 里直接重建：显示页面、拖动分隔条时，Resize 可能发生在子控件正在创建窗口句柄的过程中，
+    /// 这时释放它会抛 InvalidOperationException（"执行 CreateHandle() 时无法调用 Dispose()"），控件树也会坏掉。
+    /// 所以排到当前消息处理完以后再做，连续多次只做一次。
+    /// </summary>
+    private void ScheduleRebuild()
+    {
+        if (!IsHandleCreated)
+        {
+            Rebuild(); // 还没有窗口句柄，子控件也不可能在创建句柄
+            return;
+        }
+
+        if (_rebuildPending)
+        {
+            return;
+        }
+
+        _rebuildPending = true;
+        BeginInvoke(() =>
+        {
+            _rebuildPending = false;
+            if (!IsDisposed && NeedsRewrap)
+            {
+                Rebuild();
+            }
+        });
     }
 
     private void Rebuild()
     {
         SuspendLayout();
         _content.SuspendLayout();
-        foreach (Control c in _content.Controls)
+
+        // 先摘下来再释放：边遍历边释放会改动集合
+        var old = _content.Controls.Cast<Control>().ToArray();
+        _content.Controls.Clear();
+        foreach (var c in old)
         {
             c.Dispose();
         }
 
-        _content.Controls.Clear();
         AutoScrollPosition = Point.Empty;
         _content.Location = new Point(Padding.Left, Padding.Top);
         _version++;

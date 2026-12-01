@@ -133,7 +133,8 @@ internal sealed class TreemapView : Control
     private Bitmap Render(int width, int height)
     {
         var tree = _tree!;
-        var bmp = new Bitmap(width, height);
+        // 不带透明通道：标签用 GDI（TextRenderer）画，GDI 不写透明通道，画在带透明通道的位图上字的边缘会发虚、发粗
+        var bmp = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.None;
         g.Clear(Color.White);
@@ -217,12 +218,13 @@ internal sealed class TreemapView : Control
         var tree = _tree!;
         _fonts.Update(Font);
         var s = DeviceDpi / 96f;
-        var line = _fonts.SmallBold.Height;
+        // 名称用常规字重（小字号的粗体在彩色底上糊成一团），大小用浅一点的颜色；标签底色不透明，字边缘干净
+        var line = _fonts.Small.Height;
         var minW = 64 * s;
         var minH = line * 2 + 6 * s;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
         var placed = new List<Rectangle>();
-        using var labelBack = new SolidBrush(Color.FromArgb(200, 255, 255, 255));
+        using var labelBack = new SolidBrush(Color.FromArgb(246, 246, 246));
 
         // 先标第一层再标第二层；子块的标签和已经画过的标签重叠就跳过（父目录和最大的子项共用左上角）
         foreach (var depth in new[] { 1, 2 })
@@ -237,7 +239,7 @@ internal sealed class TreemapView : Control
                 var name = tree.GetNameString(r.Node);
                 var size = ByteSize.Format(tree[r.Node].AllocSize);
                 var maxW = (int)(r.Bounds.Width - 10 * s);
-                var textW = Math.Min(maxW, Math.Max(TextRenderer.MeasureText(name, _fonts.SmallBold).Width, TextRenderer.MeasureText(size, _fonts.Small).Width));
+                var textW = Math.Min(maxW, Math.Max(TextRenderer.MeasureText(name, _fonts.Small).Width, TextRenderer.MeasureText(size, _fonts.Small).Width));
                 var box = new Rectangle((int)(r.Bounds.X + 3 * s), (int)(r.Bounds.Y + 2 * s), textW + (int)(4 * s), line * 2 + (int)(2 * s));
                 if (placed.Any(p => p.IntersectsWith(box)))
                 {
@@ -248,8 +250,8 @@ internal sealed class TreemapView : Control
                 g.FillRectangle(labelBack, box);
                 var x = box.X + (int)(2 * s);
                 var y = box.Y + (int)(1 * s);
-                TextRenderer.DrawText(g, name, _fonts.SmallBold, new Rectangle(x, y, textW, line), Theme.Text, flags);
-                TextRenderer.DrawText(g, size, _fonts.Small, new Rectangle(x, y + line, textW, line), Theme.Text, flags);
+                TextRenderer.DrawText(g, name, _fonts.Small, new Rectangle(x, y, textW, line), Theme.Text, labelBack.Color, flags);
+                TextRenderer.DrawText(g, size, _fonts.Small, new Rectangle(x, y + line, textW, line), Theme.Muted, labelBack.Color, flags);
             }
         }
     }
@@ -265,16 +267,12 @@ internal sealed class TreemapView : Control
 
         g.DrawImageUnscaled(_cache, 0, 0);
 
-        // 选中的节点太小没有单独的块时，框出它最近的有块的祖先
-        for (var n = _selected; n >= 0 && _tree is not null; n = n == _tree.Root ? -1 : _tree[n].Parent)
+        // 选中的节点太小（没有单独的块，或者块只有几个像素）时，框出包住它、足够大的那一级，框才看得见
+        if (_selected >= 0 && _rectIndex.TryGetValue(ShownBlock(_selected), out var i))
         {
-            if (_rectIndex.TryGetValue(n, out var i))
-            {
-                var b = Rectangle.Round(_rects[i].Bounds);
-                using var pen = new Pen(Color.FromArgb(17, 17, 17), 2) { Alignment = PenAlignment.Inset };
-                g.DrawRectangle(pen, b.X, b.Y, Math.Max(1, b.Width - 1), Math.Max(1, b.Height - 1));
-                break;
-            }
+            var b = Rectangle.Round(_rects[i].Bounds);
+            using var pen = new Pen(Color.FromArgb(17, 17, 17), 2) { Alignment = PenAlignment.Inset };
+            g.DrawRectangle(pen, b.X, b.Y, Math.Max(1, b.Width - 1), Math.Max(1, b.Height - 1));
         }
 
         if (Focused && ShowFocusCues)
@@ -300,7 +298,7 @@ internal sealed class TreemapView : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var hit = TreemapLayout.HitTest(_rects, e.Location);
+        var hit = ShownBlock(TreemapLayout.HitTest(_rects, e.Location));
         if (hit == _hover)
         {
             return;
@@ -320,7 +318,7 @@ internal sealed class TreemapView : Control
     {
         base.OnMouseClick(e);
         Focus();
-        var hit = TreemapLayout.HitTest(_rects, e.Location);
+        var hit = ShownBlock(TreemapLayout.HitTest(_rects, e.Location));
         if (hit >= 0)
         {
             SelectAndNotify(hit);
@@ -337,6 +335,29 @@ internal sealed class TreemapView : Control
             SetMapRoot(next);
             SelectAndNotify(next);
         }
+    }
+
+    /// <summary>
+    /// 节点自己或它最近的、在图上至少 10×10 像素（按 96 DPI）的那一级祖先，最多到当前显示范围的根。
+    /// 单击、悬停提示和选中框都用它：点到几个像素的小文件时选中包住它的目录，而不是框出一个点。
+    /// </summary>
+    private int ShownBlock(int node)
+    {
+        if (_tree is null || node < 0)
+        {
+            return node;
+        }
+
+        var min = 10 * DeviceDpi / 96f;
+        for (var n = node; n >= 0; n = _tree[n].Parent)
+        {
+            if ((_rectIndex.TryGetValue(n, out var i) && _rects[i].Bounds.Width >= min && _rects[i].Bounds.Height >= min) || n == _mapRoot || n == _tree.Root)
+            {
+                return n;
+            }
+        }
+
+        return node;
     }
 
     /// <summary>当前范围下、包含该节点的那个直接子项（"进入下一级"）。</summary>
@@ -378,7 +399,7 @@ internal sealed class TreemapView : Control
     /// <summary>模拟在某一点单击（测试用）。</summary>
     internal void ClickAt(PointF point)
     {
-        var hit = TreemapLayout.HitTest(_rects, point);
+        var hit = ShownBlock(TreemapLayout.HitTest(_rects, point));
         if (hit >= 0)
         {
             SelectAndNotify(hit);
