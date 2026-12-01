@@ -510,7 +510,7 @@
   </data>
   <data name="{0}：{1}" xml:space="preserve">
     <value>{0}：{1}</value>
-    <comment>DiskThinner.Inventory/InventoryCollector.cs, DiskThinner.Rules/Owners.cs</comment>
+    <comment>DiskThinner.AI/Evidence/EvidenceCollector.cs, DiskThinner.Inventory/InventoryCollector.cs, DiskThinner.Rules/Owners.cs</comment>
   </data>
   <data name="{0}：{1}（{2}）" xml:space="preserve">
     <value>{0}：{1}（{2}）</value>
@@ -2036,6 +2036,10 @@
     <value>扫描时 {0}，现在 {1}</value>
     <comment>DiskThinner.App/MainForm.cs</comment>
   </data>
+  <data name="扫描时存在，现在已不存在" xml:space="preserve">
+    <value>扫描时存在，现在已不存在</value>
+    <comment>DiskThinner.AI/Evidence/EvidenceCollector.cs</comment>
+  </data>
   <data name="扫描的是文件夹而不是整个盘" xml:space="preserve">
     <value>扫描的是文件夹而不是整个盘</value>
     <comment>DiskThinner.Scanner/VolumeScanner.cs</comment>
@@ -2063,6 +2067,10 @@
   <data name="拦截" xml:space="preserve">
     <value>拦截</value>
     <comment>DiskThinner.App/Pages/HistoryPage.cs, DiskThinner.Storage/AuditLog.cs</comment>
+  </data>
+  <data name="按上级目录 {0} 判断" xml:space="preserve">
+    <value>按上级目录 {0} 判断</value>
+    <comment>DiskThinner.AI/Evidence/EvidenceCollector.cs</comment>
   </data>
   <data name="按上级目录 {0} 推断" xml:space="preserve">
     <value>按上级目录 {0} 推断</value>
@@ -2447,6 +2455,10 @@
   <data name="未开启" xml:space="preserve">
     <value>未开启</value>
     <comment>DiskThinner.App/Pages/GrowthPage.cs</comment>
+  </data>
+  <data name="未开启写入监控" xml:space="preserve">
+    <value>未开启写入监控</value>
+    <comment>DiskThinner.AI/Evidence/EvidenceCollector.cs</comment>
   </data>
   <data name="未执行" xml:space="preserve">
     <value>未执行</value>
@@ -3678,7 +3690,7 @@
   </data>
   <data name="（{0}）" xml:space="preserve">
     <value>（{0}）</value>
-    <comment>DiskThinner.App/Explorer/ExplorerPage.cs, DiskThinner.App/MainForm.cs, DiskThinner.App/Monitor/MonitorText.cs, DiskThinner.Cleanup/CleanupExecutor.cs, DiskThinner.Rules/Owners.cs</comment>
+    <comment>DiskThinner.AI/Evidence/EvidenceCollector.cs, DiskThinner.App/Explorer/ExplorerPage.cs, DiskThinner.App/MainForm.cs, DiskThinner.App/Monitor/MonitorText.cs, DiskThinner.Cleanup/CleanupExecutor.cs, DiskThinner.Rules/Owners.cs</comment>
   </data>
   <data name="（其余部分）" xml:space="preserve">
     <value>（其余部分）</value>

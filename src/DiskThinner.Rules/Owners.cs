@@ -289,6 +289,9 @@ public sealed class OwnerMap
         DotDir,
     }
 
+    /// <summary>目录名是不是 cache、data、logs 这类不能当作软件名的常见词（参数是 <see cref="AppNames.Key"/> 的结果）。</summary>
+    public static bool IsGenericName(string key) => GenericNames.Contains(key);
+
     /// <summary>不当作软件名的常见目录名（比较时用 <see cref="AppNames.Key"/>）。</summary>
     private static readonly HashSet<string> GenericNames =
     [
