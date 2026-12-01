@@ -434,6 +434,8 @@ test-results/
 
 # Icon must end with two \r
 Icon
+# 上一行的 \r 丢了，Windows 上不区分大小写，会把 tools/icon（图标生成脚本）也忽略掉
+!tools/icon/
 
 
 # Thumbnails
