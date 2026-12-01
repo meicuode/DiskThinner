@@ -81,6 +81,7 @@ internal sealed class MainForm : Form
 
         Text = "DiskThinner";
         Font = Theme.Ui;
+        AppIcon.Apply(this);
         BackColor = Theme.Background;
         MinimumSize = new Size(1100, 680);
         Size = new Size(1440, 900);

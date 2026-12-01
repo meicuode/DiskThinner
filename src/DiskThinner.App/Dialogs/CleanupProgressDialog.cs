@@ -17,6 +17,7 @@ internal sealed class CleanupProgressDialog : Form
     {
         Text = L.T("正在清理");
         Font = Theme.Ui;
+        Shell.AppIcon.Apply(this);
         BackColor = Theme.Card;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         ControlBox = false;

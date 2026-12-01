@@ -32,6 +32,7 @@ internal sealed class MonitorDialog : Form
         SuspendLayout();
         Text = L.T("开启写入监控（临时诊断）");
         Font = Theme.Ui;
+        Shell.AppIcon.Apply(this);
         BackColor = Theme.Card;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

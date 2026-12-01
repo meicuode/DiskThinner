@@ -508,6 +508,7 @@ internal sealed class SettingsPage : UserControl
             MinimizeBox = false,
             ShowInTaskbar = false,
         };
+        AppIcon.Apply(dlg);
         var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, AccessibleName = L.T("内置保护名单") };
         list.Columns.Add(L.T("位置"), 420);
         list.Columns.Add(L.T("级别"), 90);

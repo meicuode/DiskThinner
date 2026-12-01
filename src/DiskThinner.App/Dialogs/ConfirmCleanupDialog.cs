@@ -38,6 +38,7 @@ internal sealed class ConfirmCleanupDialog : Form
         var estimate = toRun.Sum(i => i.EstimatedBytes);
         Text = L.T("确认清理");
         Font = Theme.Ui;
+        Shell.AppIcon.Apply(this);
         BackColor = Theme.Card;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -222,6 +223,7 @@ internal sealed class ConfirmCleanupDialog : Form
             MinimizeBox = false,
             ShowInTaskbar = false,
         };
+        Shell.AppIcon.Apply(dlg);
         var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, AccessibleName = L.T("明细") };
         list.Columns.Add(L.T("项目"), 200);
         list.Columns.Add(L.T("路径"), 300);

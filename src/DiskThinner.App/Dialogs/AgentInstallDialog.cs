@@ -26,6 +26,7 @@ internal sealed class AgentInstallDialog : Form
         SuspendLayout();
         Text = L.T("安装常驻监控服务");
         Font = Theme.Ui;
+        Shell.AppIcon.Apply(this);
         BackColor = Theme.Card;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

@@ -4,6 +4,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 应用图标（tools/icon/make-icon.ps1 生成）：exe 文件、任务栏、UAC 提示用这一份；窗口标题栏用下面嵌入的同一个文件（Shell/AppIcon.cs） -->
+    <ApplicationIcon>Resources\DiskThinner.ico</ApplicationIcon>
     <AssemblyName>DiskThinner</AssemblyName>
     <RootNamespace>DiskThinner.App</RootNamespace>
   </PropertyGroup>
@@ -23,6 +25,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DiskThinner.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\DiskThinner.ico" LogicalName="DiskThinner.App.ico" />
   </ItemGroup>
 
   <!-- 可选的 AI 模块（docs/phase3-design.md 4.2 节）：DiskThinnerAi=false 时不引用 DiskThinner.AI，也不编译 Ai 文件夹 -->

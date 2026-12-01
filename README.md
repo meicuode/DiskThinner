@@ -114,6 +114,8 @@ pwsh -File tools/release/build-release.ps1 [-Version 0.2.0]
 
 主程序构建时会自动用 dtrule 校验 `rules/` 并编译成内置规则库；规则有错误时构建失败。
 
+应用图标（`src/DiskThinner.App/Resources/DiskThinner.ico` 和同样图形的 `DiskThinner.svg`）由 `pwsh -File tools/icon/make-icon.ps1 [-Preview <预览图.png>]` 生成：蓝色圆角方块上的磁盘占用环，右上角移开的绿色扇区表示腾出来的空间。要改图标就改脚本里的颜色和比例再运行，不要手工编辑 .ico。
+
 ### 不带 AI 模块构建，或者把 AI 模块切掉
 
 AI 模块是可选的（[docs/phase3-design.md](docs/phase3-design.md) 第 4.2 节）：逻辑在 `src/DiskThinner.AI`，界面在 `src/DiskThinner.App/Ai/`，主程序的其他代码只通过 `src/DiskThinner.App/OptionalAi.cs` 里的接口使用它。

@@ -47,6 +47,7 @@ internal sealed class PromptDialog : Form
         SuspendLayout();
         Text = L.T("AI 分析提示词");
         Font = Theme.Ui;
+        AppIcon.Apply(this);
         BackColor = Theme.Card;
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = false;
