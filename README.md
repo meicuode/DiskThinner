@@ -38,6 +38,15 @@
 - 卸载时可以选择是否同时删除监控数据（默认保留，重新安装后接着用）。卸载会停止并删除服务、删除程序目录。
 - 规则和推断都不认识的目录，如果近 30 天常驻监控覆盖了 7 天以上、主要写入进程占估算增长的 80% 以上，归属显示为"实测：写入进程（顶层应用）"。
 
+## AI 分析提示词（阶段 3，可选模块）
+
+- 空间浏览里选中一个规则不认识的目录，详情里点"生成 AI 分析提示词"。"按归属汇总"的"未识别"组和概览的"未识别"卡片可以一次为最大的 10 处生成。
+- 对话框里是一段完整的提示词：要求 AI 先说结论，再按固定格式给出归属、作用、风险、建议、依据。风险只有五档，没有"安全"，最低是"需重新下载"。复制后粘贴到任意 AI 对话里（DeepSeek、通义千问、Kimi、豆包、ChatGPT、Claude 等）。
+- **DiskThinner 不联网**，不需要 API Key。提示词只有目录结构和统计信息：大小、文件数、时间、子目录、扩展名分布、程序的产品名和签名、对得上的已装软件和命令行工具、写入监控看到的进程、占用文件的程序。不读任何文件内容。
+- 脱敏不能关：当前用户的目录写成 `%LOCALAPPDATA%` 等；其他用户的目录写成 `C:\Users\<user2>`；用户名、计算机名、邮箱、账户 SID 换成占位符。目录名里可能有项目名、公司名，识别不了，复制前请看一遍；文本框里可以直接删改。
+- 复制提示词不写操作记录。日志里只记生成了几处、多少字，不记内容。
+- 以后的版本计划直接调用 AI 接口（OpenAI 兼容接口含中转站、Anthropic），并支持粘贴回答、保存为本地规则、追问、MCP，见 [docs/phase3-design.md](docs/phase3-design.md) 第 5.7 节。
+
 ## 清理是怎么做的
 
 - 清理只在"清理计划"页由你确认后执行：先弹出确认框，列出删除后无法恢复的内容。**删除是永久的，不经过回收站**（C 盘的回收站不释放 C 盘空间）。
@@ -105,6 +114,18 @@ pwsh -File tools/release/build-release.ps1 [-Version 0.2.0]
 
 主程序构建时会自动用 dtrule 校验 `rules/` 并编译成内置规则库；规则有错误时构建失败。
 
+### 不带 AI 模块构建，或者把 AI 模块切掉
+
+AI 模块是可选的（[docs/phase3-design.md](docs/phase3-design.md) 第 4.2 节）：逻辑在 `src/DiskThinner.AI`，界面在 `src/DiskThinner.App/Ai/`，主程序的其他代码只通过 `src/DiskThinner.App/OptionalAi.cs` 里的接口使用它。
+
+- 只是不想要这个功能：构建时加 `-p:DiskThinnerAi=false`，例如 `dotnet build src/DiskThinner.App -c Release -p:DiskThinnerAi=false`。主程序不引用 `DiskThinner.AI`，界面上没有任何 AI 入口，设置里没有"AI"一组，其他功能不变。`tools/verify/run.ps1 noai` 用这种方式构建并跑 App 测试，CI 每次都跑。
+- 从源代码里彻底删掉：
+  1. 删除 `src/DiskThinner.AI`、`tests/DiskThinner.AI.Tests`、`src/DiskThinner.App/Ai`、`tests/DiskThinner.App.Tests/Ai`（有的话）；
+  2. 删除 `DiskThinner.slnx` 里的两个 AI 项目，`src/DiskThinner.App/DiskThinner.App.csproj` 和 `tests/DiskThinner.App.Tests/DiskThinner.App.Tests.csproj` 里按 `DiskThinnerAi` 判断的两段，`Directory.Build.props` 里的 `DiskThinnerAi` 属性，`ci.yml` 里的 `no-ai` job；
+  3. 运行 `dotnet run --project tools/i18n -- extract src src/DiskThinner.Core/Strings.resx`，去掉不再使用的界面文字。
+
+  `OptionalAi.cs` 可以留着（`Current` 永远是 null），也可以连同 `OptionalAi.Current` 的几处调用一起删。
+
 界面文字写成 `L.T("清理计划")`、`L.F("扫描 {0} 项", count)`，源代码里的中文就是 `src/DiskThinner.Core/Strings.resx` 的键。新写或改了界面文字后运行 `dotnet run --project tools/i18n -- extract src src/DiskThinner.Core/Strings.resx` 更新 resx，CI 会检查（见 [tools/i18n/README.md](tools/i18n/README.md)）。
 
 MFT 扫描和删除类验收需要管理员，用 `tools/verify/` 下的脚本在本机跑（删除类验收和扫描结果验收 `scan-elevated.ps1` 在新建的 VHDX 测试盘上进行）。
@@ -133,7 +154,7 @@ MFT 扫描和删除类验收需要管理员，用 `tools/verify/` 下的脚本�
 
 GitHub Actions：
 
-- `ci.yml`：推送到 main 和 PR 时跑规则校验、构建、常驻服务的 AOT 发布（AOT 警告当作错误）、测试；推送到 main 时再打包并冒烟测试。
+- `ci.yml`：推送到 main 和 PR 时跑规则校验、构建、常驻服务的 AOT 发布（AOT 警告当作错误）、测试，另有 `no-ai` 检查不带 AI 模块的构建和 App 测试；推送到 main 时再打包并冒烟测试。
 - `package.yml`（被另外两个调用）：打两个 zip（打包时检查没有带 TraceEvent 和它的原生 DLL，并写出文件清单），在全新的 windows-2022 和 windows-2025 上解压运行 `tools/verify/smoke.ps1`：扫描测试文件夹、以管理员身份用 MFT 扫描整个系统盘并生成清理计划（只读，不执行清理）、跑 snapshot 子命令、跑 15 秒的精确模式 `monitor --verify-parser`（要求收到事件、解析器和系统解码一致、不留会话），再用包里的 `Agent\` 装一次常驻服务、经管道查到写入后卸载并删除数据（要求不留服务、会话和目录）。自包含版在装 .NET 之前测，依赖运行库的版本装好 .NET 10 之后测。截图和报告作为构建产物保存。
 - `release.yml`：推送 `v主.次.修订` 形式的标签（如 `v0.2.0`，或 `v0.2.0-beta.1` 发布为预发布）时，跑同样的检查和冒烟测试，都通过后才创建 GitHub Release 并上传 zip 和 `SHA256SUMS.txt`。版本号以标签为准；发布说明取 `docs/release-notes-<版本>.md`，没有就用通用说明。
 
@@ -152,6 +173,7 @@ git push origin v0.2.0
 - 验收报告：[阶段 0](docs/phase0-report.md)、[M1](docs/m1-report.md)、[M2 上半](docs/m2a-report.md)、[M2 下半](docs/m2b-report.md)、[M3](docs/m3-report.md)、[M4](docs/m4-report.md)、[M5](docs/m5-report.md)、[阶段 2a](docs/phase2a-report.md)、[阶段 2b](docs/phase2b-report.md)
 - 阶段 2a 设计（写入监控的诊断模式）：[docs/phase2a-design.md](docs/phase2a-design.md)
 - 阶段 2b 设计（常驻监控服务）：[docs/phase2b-design.md](docs/phase2b-design.md)，报告：[docs/phase2b-report.md](docs/phase2b-report.md)
+- 阶段 3 设计（AI 分析提示词，可选模块）：[docs/phase3-design.md](docs/phase3-design.md)，报告：[docs/phase3-report.md](docs/phase3-report.md)
 - 发布说明：[0.3.0](docs/release-notes-0.3.0.md)、[0.2.0](docs/release-notes-0.2.0.md)、[0.1.0](docs/release-notes-0.1.0.md)
 - 已知问题和讲述人人工检查清单：[docs/known-issues.md](docs/known-issues.md)
 - 规则格式：[rules/README.md](rules/README.md)
